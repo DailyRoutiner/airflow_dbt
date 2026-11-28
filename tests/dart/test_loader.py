@@ -116,3 +116,16 @@ def test_run_sql_timeout():
     kwargs = chain.call_args.kwargs
     assert kwargs["warehouse_id"] == "test-wh"
     assert kwargs["statement"] == "select 1"
+
+
+def test_build_insert_sql_fin_stmts():
+    table = 'fin_stmts'
+    path = build_volume_path(table, "2026-10-12")
+
+    sql = build_insert_sql(table, path, "2026-10-12")
+
+    assert "INSERT INTO workspace.analytics_raw.raw_fin_stmts" in sql
+    assert "REPLACE WHERE _logical_date = DATE '2026-10-12'" in sql
+    assert "SELECT" in sql
+    assert "FROM read_files('/Volumes/workspace/analytics_raw/dart_landing/fin_stmts/2026-10-12.jsonl'" in sql
+

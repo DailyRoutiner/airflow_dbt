@@ -1,4 +1,4 @@
-create table if not exists workspace.analytics_raw.raw_fin_stmt(
+create table if not exists workspace.analytics_raw.raw_fin_stmts(
     rcept_no string, 
     reprt_code string, 
     bsns_year string, 

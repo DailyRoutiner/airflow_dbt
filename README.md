@@ -21,9 +21,9 @@ flowchart TB
     end
 
     subgraph AF["Astro Runtime · Airflow 3.3"]
-        B1["dart_ingest DAG<br/>include/dart/"]
+        B1["dart_ingest_company · dart_ingest_fin_stmts DAG<br/>include/dart/"]
         B2["dart_dbt DAG<br/>Cosmos + dbt_venv"]
-        B1 -. "Dataset" .-> B2
+        B1 -. "Asset" .-> B2
     end
 
     subgraph DBX["Databricks · Unity Catalog"]
@@ -58,7 +58,7 @@ flowchart TB
 >
 > 파일 이름의 날짜 · `REPLACE WHERE` 조건 · `_logical_date` 값은 모두 같은 DAG run 의 `ds` 하나에서 나옵니다. 실행 시각(`now()`)을 쓰면 재실행할 때 날짜가 달라져 멱등성이 깨집니다.
 
-**검증 결과 (2026-11-12, `dart_ingest` DAG · 대상 15개사)**
+**검증 결과 (2026-11-12, `dart_ingest` DAG(현 `dart_ingest_company`) · 대상 15개사)**
 
 | 실험 | 예상 | 실제 결과 |
 |---|---|---|
@@ -76,12 +76,13 @@ flowchart TB
 | 2 | Airflow Connection `dart_api` 등록 | ✅ |
 | 3 | `include/dart/client.py` — API 클라이언트 | ✅ (재시도는 client에서 _request 최대 3회 처리 — 7~10단계) |
 | 4 | `corpCode.xml` 수집 → 대상 종목 목록 확보 | ✅  |
-| 4.5 | **[CI 1차]** GitHub Actions — push마다 단위 테스트(pytest) 자동 실행 | ✅ (`.github/workflows/ci.yml` — 모든 브랜치 push + 수동 실행(`workflow_dispatch`)에서 `tests/dart` 실행. master 브랜치 보호: PR 필수 + 필수 체크 `test`. CI 에는 `data/`·Databricks 환경변수가 없어 통합 테스트는 skip) |
-| 5 | `include/dart/loader.py` — Volume 업로드 + raw 적재 SQL | ✅ (`build_insert_sql` — `INSERT … REPLACE WHERE` + `read_files`. `schema =>` 로 컬럼·타입을 직접 지정해 0건(빈 파일)도 0행으로 적재) |
+| 4.5 | **[CI 1차]** GitHub Actions — push마다 단위 테스트(pytest) 자동 실행 | ✅ (`.github/workflows/ci.yml` — 모든 브랜치 push + 수동 실행(`workflow_dispatch`)에서 `tests/dart` 실행. Python 은 운영 이미지와 같은 3.14. master 브랜치 보호: PR 필수 + 필수 체크 `test`. CI 에는 `data/`·Databricks 환경변수가 없어 통합 테스트는 skip) |
+| 5 | `include/dart/loader.py` — Volume 업로드 + raw 적재 SQL | ✅ (`build_insert_sql` — `INSERT … REPLACE WHERE` + `read_files`. `schema =>` 로 컬럼·타입을 직접 지정해 0건(빈 파일)도 0행으로 적재. 테이블별 컬럼은 `TABLE_COLUMNS` 에 정의 — 새 소스는 한 줄 추가) |
 | 5.5 | **[멱등성 1차]** 같은 날짜로 두 번 적재해도 행 수·내용이 같은지, 다른 날짜는 쌓이는지 확인 | ✅ (같은 날짜 반복 적재 → 15건 유지, 다른 날짜는 따로 쌓임: `_logical_date` 별 15건씩) |
-| 6 | Databricks raw 테이블 DDL | ✅ (`raw_company` — 소스 컬럼 17개 + `_logical_date`·`_file_path`. 공시검색·재무제표 테이블은 7~9단계에서) |
-| 7~9 | 공시검색 / 기업개황 / 재무제표 수집 태스크 | 🚧 (기업개황: API → Volume → raw 적재 완료 · 공시검색·재무제표 ⬜) |
-| 10 | `dags/dart_ingest.py` 조립 + Asset(구 Dataset) 발행 | ✅ (`extract_company` → `load_company` 2태스크 동작. `load_company` 는 SQL·적재 건수 로그, `WAREHOUSE_ID` 없으면 즉시 실패. 성공 시 `outlets` 로 `databricks://<호스트>/workspace/analytics_raw/raw_company` Asset 이벤트 발행 — 호스트는 `.env` 의 `DATABRICKS_HOST_URI`) |
+| 6 | Databricks raw 테이블 DDL | ✅ (`raw_company` — 소스 컬럼 17개 + `_logical_date`·`_file_path`. `raw_fin_stmts` — 소스 컬럼 21개 + `_fs_div`(연결 CFS/별도 OFS)·`_logical_date`·`_file_path`. 공시검색 테이블은 7~9단계에서) |
+| 7~9 | 공시검색 / 기업개황 / 재무제표 수집 태스크 | 🚧 (기업개황 ✅ · 재무제표 ✅ — 2025 사업보고서 CFS·OFS 적재. 대상 15개사 중 비상장 9개사는 API 미지원으로 0건 → `fetch_fin_stmts` 가 0건 회사를 `fs_div` 별로 로그 출력 · 공시검색 ⬜) |
+| 9.5 | **[재무제표 Param 단위 적재]** `bsns_year`·`reprt_code` 를 상수 → Airflow Param 으로 전환. 덮어쓰기 기준(`REPLACE WHERE`)과 Volume 경로를 `ds` 가 아니라 연도·보고서 기준으로 변경해 Param 단위 backfill 가능하게 (같은 날 `11011`·`11012` 를 돌려도 서로 덮어쓰지 않을 것) | ⬜ |
+| 10 | 수집 DAG 조립 + Asset(구 Dataset) 발행 | ✅ (수집 주기·입력값·멱등성 기준이 달라 소스별 DAG 로 분리: `dags/dart_ingest_company.py`(`extract_company` → `load_company`) · `dags/dart_ingest_fin_stmts.py`(`extract_fin_stmts` → `load_fin_stmts`, `raw_fin_stmts` Asset 발행). `load_company` 는 SQL·적재 건수 로그, `WAREHOUSE_ID` 없으면 즉시 실패. 성공 시 `outlets` 로 `databricks://<호스트>/workspace/analytics_raw/raw_company` Asset 이벤트 발행 — 호스트는 `.env` 의 `DATABRICKS_HOST_URI`) |
 | 10.5 | **[실패 알림]** `on_failure_callback` + Slack 알림, 일부러 실패시켜 수신 확인 (3번과 연관) | ⬜ |
 | 10.6 | **[멱등성 2차]** 같은 logical date로 DAG를 두 번 돌려 전후 결과 비교 | ✅ (같은 날 Trigger 2번 · Clear 재실행 후에도 `2026-11-12` 는 15건 그대로) |
 | 11~15 | dbt 프로젝트 · staging · marts · 테스트 (실제 DART 데이터 대상) | ⬜ |
@@ -129,14 +130,14 @@ flowchart TB
 | `corpCode.xml` (고유번호) | `raw_corp_code` | `stg_corp_code` | 전체 스냅샷 |
 | `company.json` (기업개황) | `raw_company` | `stg_company` | 스냅샷 |
 | `list.json` (공시검색) | `raw_disclosure` | `stg_disclosure` | 일자 증분 |
-| `fnlttSinglAcntAll.json` (재무제표) | `raw_fin_stmt` | `stg_fin_stmt` | 연도·보고서 증분 |
+| `fnlttSinglAcntAll.json` (재무제표) | `raw_fin_stmts` | `stg_fin_stmts` | 연도·보고서 증분 |
 
 ```
 staging/                        intermediate/                    marts/
   stg_dart__corp_code  ──┐                                        dim_corp
   stg_dart__company    ──┼──▶ int_disclosure_categorized  ──┬──▶  fct_disclosure
   stg_dart__disclosure ──┤                                  │     fct_financial_statement
-  stg_dart__fin_stmt   ──┴──▶ int_fin_stmt_pivoted        ──┴──▶  mart_corp_financial_summary
+  stg_dart__fin_stmts  ──┴──▶ int_fin_stmts_pivoted       ──┴──▶  mart_corp_financial_summary
 ```
 
 > ⚠️ 모든 API가 **8자리 `corp_code`(DART 고유번호)** 를 요구합니다. 6자리 종목코드로는 조회되지 않으므로, `corpCode.xml` 수집이 다른 모든 수집의 선행 조건입니다.
@@ -159,16 +160,17 @@ airflow_dbt/
 │
 ├── dags/
 │   ├── check_databricks_conn.py    # Databricks Connection 확인용
-│   ├── dart_ingest.py              # DART 수집 DAG (기업개황: 수집 → Volume → raw 적재)
+│   ├── dart_ingest_company.py      # 기업개황 수집 DAG (수집 → Volume → raw 적재, ds 기준)
+│   ├── dart_ingest_fin_stmts.py    # 재무제표 수집 DAG (CFS·OFS, 현재 연도·보고서는 상수 → 9.5단계에서 Param)
 │   └── dart_dbt.py                 # 예정 — Cosmos DbtDag
 │
 ├── include/
 │   ├── dart/                       # ★ Python 수집 로직
 │   │   ├── client.py               # OpenDART API 클라이언트 (재시도 포함)
 │   │   ├── corp_code.py            # corpCode.xml 파싱 → 대상 종목 CSV
-│   │   ├── collect.py              # 무엇을 수집할지 (기업개황 → 공시검색·재무제표 예정)
+│   │   ├── collect.py              # 무엇을 수집할지 (기업개황·재무제표, 공시검색 예정)
 │   │   ├── loader.py               # JSONL 변환 · Volume 업로드 · SQL 실행
-│   │   ├── sql/raw_company.sql     # raw 테이블 DDL
+│   │   ├── sql/                    # raw 테이블 DDL (raw_company.sql · raw_fin_stmts.sql)
 │   │   └── endpoints.py            # 예정 — 엔드포인트별 파라미터 정의
 │   │
 │   └── dbt/                        # ★ dbt 프로젝트 전용 (Python 파일 금지)

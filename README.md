@@ -42,7 +42,7 @@ flowchart TB
 | 단계 | 하는 일 | 담당 |
 |---|---|---|
 | ① 추출 | DART API 호출 → 응답 원본을 JSONL로 Volume에 업로드 | `include/dart/client.py` · `collect.py` · `loader.py` |
-| ② 적재 | `INSERT INTO … REPLACE WHERE` 로 Volume 파일(`read_files`)을 실행 날짜(`ds`) 단위로 raw 테이블에 교체 적재 | `include/dart/loader.py` |
+| ② 적재 | `INSERT INTO … REPLACE WHERE` 로 Volume 파일(`read_files`)을 데이터 단위(기업개황은 실행 날짜 `ds`, 재무제표는 연도·보고서)로 raw 테이블에 교체 적재 | `include/dart/loader.py` |
 | ③ 변환 | raw → staging → intermediate → marts | `include/dbt/dart/` |
 
 **원본 파일을 Volume에 남기는 이유** — 파싱 로직이 바뀌어도 API 재호출 없이 재처리할 수 있습니다. 일일 한도가 있는 API에서 중요한 안전장치입니다.
@@ -53,10 +53,14 @@ flowchart TB
 |---|---|---|
 | Volume | `dart_landing/<테이블>/<ds>.jsonl` | 응답 원본 그대로 보존 (API 봉투 `status`·`message` 포함). 같은 `ds`로 재실행하면 같은 파일을 덮어씀 |
 | raw 테이블 | `REPLACE WHERE _logical_date = DATE '<ds>'` | 필요한 컬럼만 골라 적재. 그 날짜의 행만 통째로 교체. 적재 메타데이터 컬럼 `_logical_date`(스냅샷 날짜) · `_file_path`(원본 파일 경로)를 함께 기록 |
+| Volume (재무제표) | `dart_landing/fin_stmts/<bsns_year>/<reprt_code>.jsonl` | 재무제표는 실행 날짜가 아니라 **어느 연도·보고서의 데이터인지**가 단위. 같은 날 `11011`·`11012` 를 돌려도 파일이 겹치지 않음 |
+| raw 테이블 (재무제표) | `REPLACE WHERE bsns_year = '<연도>' AND reprt_code = '<보고서>'` | 해당 보고서 행만 교체. `_logical_date` 는 삭제 기준이 아니라 언제 적재했는지 기록용 |
 
 > `COPY INTO` 는 이미 적재한 파일 경로를 다시 읽지 않고(`force` 를 켜면 중복 추가), append 전용이라 "같은 날짜 덮어쓰기" 를 할 수 없어 `REPLACE WHERE` 로 변경했습니다.
 >
 > 파일 이름의 날짜 · `REPLACE WHERE` 조건 · `_logical_date` 값은 모두 같은 DAG run 의 `ds` 하나에서 나옵니다. 실행 시각(`now()`)을 쓰면 재실행할 때 날짜가 달라져 멱등성이 깨집니다.
+>
+> 재무제표는 연도·보고서를 Airflow Param(`bsns_year`, `reprt_code`)으로 받습니다. 처음에는 Param만 바꾸고 삭제 기준은 `ds` 로 두었는데, 같은 날 `11011` → `11012` 를 실행하자 뒤 실행이 앞 실행의 파일과 행을 지웠습니다. 삭제 기준을 데이터 단위로 맞춰 해결했고, `build_insert_sql(..., replace_keys=...)` 를 생략하면 기존 `_logical_date` 기준이 그대로 쓰입니다.
 
 **검증 결과 (2026-11-12, `dart_ingest` DAG(현 `dart_ingest_company`) · 대상 15개사)**
 
@@ -81,7 +85,7 @@ flowchart TB
 | 5.5 | **[멱등성 1차]** 같은 날짜로 두 번 적재해도 행 수·내용이 같은지, 다른 날짜는 쌓이는지 확인 | ✅ (같은 날짜 반복 적재 → 15건 유지, 다른 날짜는 따로 쌓임: `_logical_date` 별 15건씩) |
 | 6 | Databricks raw 테이블 DDL | ✅ (`raw_company` — 소스 컬럼 17개 + `_logical_date`·`_file_path`. `raw_fin_stmts` — 소스 컬럼 21개 + `_fs_div`(연결 CFS/별도 OFS)·`_logical_date`·`_file_path`. 공시검색 테이블은 7~9단계에서) |
 | 7~9 | 공시검색 / 기업개황 / 재무제표 수집 태스크 | 🚧 (기업개황 ✅ · 재무제표 ✅ — 2025 사업보고서 CFS·OFS 적재. 대상 15개사 중 비상장 9개사는 API 미지원으로 0건 → `fetch_fin_stmts` 가 0건 회사를 `fs_div` 별로 로그 출력 · 공시검색 ⬜) |
-| 9.5 | **[재무제표 Param 단위 적재]** `bsns_year`·`reprt_code` 를 상수 → Airflow Param 으로 전환. 덮어쓰기 기준(`REPLACE WHERE`)과 Volume 경로를 `ds` 가 아니라 연도·보고서 기준으로 변경해 Param 단위 backfill 가능하게 (같은 날 `11011`·`11012` 를 돌려도 서로 덮어쓰지 않을 것) | ⬜ |
+| 9.5 | **[재무제표 Param 단위 적재]** `bsns_year`·`reprt_code` 를 상수 → Airflow Param 으로 전환. 덮어쓰기 기준(`REPLACE WHERE`)과 Volume 경로를 `ds` 가 아니라 연도·보고서 기준으로 변경해 Param 단위 backfill 가능하게 (같은 날 `11011`·`11012` 를 돌려도 서로 덮어쓰지 않을 것) | ✅ (`reprt_code` 는 `enum` 으로 11011~11014만 허용. Volume `fin_stmts/<연도>/<보고서>.jsonl` · `build_insert_sql` 에 `replace_keys` 추가. 같은 날 11011 2500행 · 11012 2461행 공존, 11012 재실행 후에도 행 수 그대로) |
 | 10 | 수집 DAG 조립 + Asset(구 Dataset) 발행 | ✅ (수집 주기·입력값·멱등성 기준이 달라 소스별 DAG 로 분리: `dags/dart_ingest_company.py`(`extract_company` → `load_company`) · `dags/dart_ingest_fin_stmts.py`(`extract_fin_stmts` → `load_fin_stmts`, `raw_fin_stmts` Asset 발행). `load_company` 는 SQL·적재 건수 로그, `WAREHOUSE_ID` 없으면 즉시 실패. 성공 시 `outlets` 로 `databricks://<호스트>/workspace/analytics_raw/raw_company` Asset 이벤트 발행 — 호스트는 `.env` 의 `DATABRICKS_HOST_URI`) |
 | 10.5 | **[실패 알림]** `on_failure_callback` + Slack 알림, 일부러 실패시켜 수신 확인 (3번과 연관) | ⬜ |
 | 10.6 | **[멱등성 2차]** 같은 logical date로 DAG를 두 번 돌려 전후 결과 비교 | ✅ (같은 날 Trigger 2번 · Clear 재실행 후에도 `2026-11-12` 는 15건 그대로) |
@@ -161,7 +165,7 @@ airflow_dbt/
 ├── dags/
 │   ├── check_databricks_conn.py    # Databricks Connection 확인용
 │   ├── dart_ingest_company.py      # 기업개황 수집 DAG (수집 → Volume → raw 적재, ds 기준)
-│   ├── dart_ingest_fin_stmts.py    # 재무제표 수집 DAG (CFS·OFS, 현재 연도·보고서는 상수 → 9.5단계에서 Param)
+│   ├── dart_ingest_fin_stmts.py    # 재무제표 수집 DAG (CFS·OFS, 연도·보고서는 Param, 연도·보고서 기준 적재)
 │   └── dart_dbt.py                 # 예정 — Cosmos DbtDag
 │
 ├── include/

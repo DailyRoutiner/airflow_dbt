@@ -62,15 +62,20 @@ def load_to_volume(client, rows:list[dict], table:str, *parts: str):
     upload_to_volume(client, data, path)
     return path
 
-def build_insert_sql(table: str, path:str, ds: str) -> str:
+def build_insert_sql(table: str, path:str, ds: str, replace_keys: dict | None = None) -> str:
     """ Volume JSONL 에서 Raw 테이블로 INSERT REPLACE WHERE 생성 """
 
     target_table = f"workspace.analytics_raw.raw_{table}"
     cols =TABLE_COLUMNS[table]
 
+    if replace_keys is None:
+        where = f"_logical_date = DATE '{ds}'"
+    else:
+        where = " AND ".join(f"{k} = '{v}'" for k, v in replace_keys.items())
+
     sql = f"""
         INSERT INTO {target_table}
-        REPLACE WHERE _logical_date = DATE '{ds}'
+        REPLACE WHERE {where}
         SELECT {", ".join(cols)}, DATE '{ds}', _metadata.file_path
         FROM read_files('{path}', schema => '{", ".join([f'{col} STRING' for col in cols])}', format => 'json')
     """

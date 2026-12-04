@@ -120,12 +120,12 @@ def test_run_sql_timeout():
 
 def test_build_insert_sql_fin_stmts():
     table = 'fin_stmts'
-    path = build_volume_path(table, "2026-10-12")
+    path = build_volume_path(table, '2025', '11011')
 
-    sql = build_insert_sql(table, path, "2026-10-12")
+    sql = build_insert_sql(table, path, "2026-10-12", replace_keys={"bsns_year":'2025', "reprt_code":'11011'})
 
     assert "INSERT INTO workspace.analytics_raw.raw_fin_stmts" in sql
-    assert "REPLACE WHERE _logical_date = DATE '2026-10-12'" in sql
-    assert "SELECT" in sql
-    assert "FROM read_files('/Volumes/workspace/analytics_raw/dart_landing/fin_stmts/2026-10-12.jsonl'" in sql
-
+    assert "REPLACE WHERE bsns_year = '2025' AND reprt_code = '11011'" in sql
+    assert "DATE '2026-10-12', _metadata.file_path" in sql
+    assert f"FROM read_files('{path}'" in sql
+    

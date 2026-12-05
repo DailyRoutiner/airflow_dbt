@@ -29,6 +29,17 @@ def fetch_fin_stmts(client, corp_codes:list[str],
         fnl_list.extend(fnl)
 
     if zero_fnl:
+        # log 남기기 Airflow 확인
         print(f"[fin_stmts {fs_div}] 재무제표 없음 {len(zero_fnl)} / {len(corp_codes)} {zero_fnl}")
 
     return fnl_list
+
+def fetch_disclosures(client, corp_codes:list[str], bgn_de:str, end_de:str) -> list[dict]:
+    disclosures_list = []
+
+    for corp_code in corp_codes:
+        rows = client.get_all_page('list.json', corp_code=corp_code, bgn_de=bgn_de, end_de=end_de )
+
+        disclosures_list.extend(rows)
+
+    return disclosures_list

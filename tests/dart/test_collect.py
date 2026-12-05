@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, call
 
-from include.dart.collect import fetch_companies, fetch_fin_stmts
+from include.dart.collect import fetch_companies, fetch_fin_stmts, fetch_disclosures
 
 def test_fetch_companies():
     #준비
@@ -36,7 +36,7 @@ def test_fetch_fin_stmts(capsys):
     # 실행
     result = fetch_fin_stmts(client, corp_codes, bsns_year, reprt_code, fs_div)
 
-    captured  = capsys.readouterr()
+    captured = capsys.readouterr()
     out = captured.out
 
     # 확인
@@ -51,5 +51,28 @@ def test_fetch_fin_stmts(capsys):
     assert "00266961" not in out  # 데이터 있는 회사는 없어야 함.
     # assert captured.out == ""
     
+def test_fetch_disclosures():
+    client = MagicMock()
+    corp_codes = ["00266961", "00164779", "01695300"]
+    bgn_de='20260101'
+    end_de='20260331'
+
+    client.get_all_page.side_effect = [
+        [{"corp_code":"00266961" }],
+        [],
+        [{"corp_code":"01695300" }]
+    ]
+
+    # Act
+    result = fetch_disclosures(client, corp_codes, bgn_de, end_de)
+
+    # Assert
+    assert len(result) == 2
+    # 파라미터도 정확히 넣었는지 확인
+    assert client.get_all_page.call_count == 3
+    assert [r["corp_code"] for r in result] == ["00266961", "01695300"]
+    assert client.get_all_page.call_args_list[0] == call("list.json", corp_code="00266961", bgn_de=bgn_de, end_de=end_de)
+
+
 
 

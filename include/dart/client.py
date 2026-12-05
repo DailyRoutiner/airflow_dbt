@@ -150,6 +150,20 @@ class DartClient:
         message = root.findtext("message") or ""
         self._raise_for_status(status, message, endpoint)
 
+    # 공시검색 Pagination
+    def get_all_page(self, endpoint, **params) -> list[dict]:
+        result = []
+        page_no = 1
+        while True:
+            resp = self._get_payload(endpoint, page_no=page_no, page_count=100, **params)
+            if resp is None:
+                break
+            result.extend(resp["list"])
+            if page_no >= resp["total_page"]:
+                break
+            page_no += 1
+        return result      
+
 
 if __name__ == "__main__":
 

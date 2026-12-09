@@ -7,7 +7,7 @@ flowchart TB
     end
 
     subgraph AF["Astro Runtime · Airflow 3.3"]
-        B1["dart_ingest_company · dart_ingest_fin_stmts DAG<br/>include/dart/"]
+        B1["dart_ingest_company · dart_ingest_fin_stmts<br/>dart_ingest_disclosures DAG<br/>include/dart/"]
         B2["dart_dbt DAG<br/>Cosmos + dbt_venv"]
         B1 -. "Asset" .-> B2
     end

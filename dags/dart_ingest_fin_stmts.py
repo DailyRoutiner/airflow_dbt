@@ -9,6 +9,7 @@ from include.dart.collect import  fetch_fin_stmts
 from include.dart.loader import load_to_volume, get_workspace_client, build_insert_sql, run_sql
 from include.dart.corp_code import get_corp_code_list
 from include.dart.client import DartClient
+from include.alerts import notify_failure
 
 
 DATABRICKS_HOST_URI = os.environ.get("DATABRICKS_HOST_URI", "")
@@ -19,7 +20,9 @@ AIRFLOW_HOME = Path(os.environ.get("AIRFLOW_HOME", "/usr/local/airflow"))
     schedule=None,
     start_date= datetime(2025, 11, 6),
     default_args={"retries" : 1, 
-                  "retry_delay": duration(minutes=1)},
+                  "retry_delay": duration(minutes=1),
+                  "on_failure_callback": notify_failure,
+                  },
     params={"bsns_year": Param(2025, type="integer"), 
             "reprt_code": Param("11011", enum=["11011", "11012","11013","11014"])}
 )

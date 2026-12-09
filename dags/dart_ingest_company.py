@@ -5,10 +5,11 @@ from airflow.sdk import task, dag
 from airflow.sdk.exceptions import AirflowFailException
 from airflow.sdk import Asset
 
-from include.dart.collect import fetch_companies, fetch_fin_stmts
+from include.dart.collect import fetch_companies
 from include.dart.loader import load_to_volume, get_workspace_client, build_insert_sql, run_sql
 from include.dart.corp_code import get_corp_code_list
 from include.dart.client import DartClient
+from include.alerts import notify_failure
 
 
 DATABRICKS_HOST_URI = os.environ.get("DATABRICKS_HOST_URI", "")
@@ -23,7 +24,9 @@ REPRT_CODE = '11011' # 현재는 상수, 추후 Airflow Param을 사용하여 �
     schedule=None,
     start_date= datetime(2025, 11, 5),
     default_args={"retries" : 1, 
-                  "retry_delay": duration(minutes=1)},
+                  "retry_delay": duration(minutes=1),
+                  "on_failure_callback": notify_failure,
+                  },
 )
 def dart_ingest():
 

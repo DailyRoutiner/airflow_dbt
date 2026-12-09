@@ -9,6 +9,7 @@ from include.dart.corp_code import get_corp_code_list
 from include.dart.client import DartClient
 from include.dart.collect import fetch_disclosures
 from include.dart.loader import get_workspace_client, load_to_volume, build_insert_sql, run_sql
+from include.alerts import notify_failure
 
 KST = timezone("Asia/Seoul")
 WAREHOUSE_ID = os.environ.get("WAREHOUSE_ID", None)
@@ -17,7 +18,9 @@ AIRFLOW_HOME = Path(os.environ.get("AIRFLOW_HOME", "/usr/local/airflow"))
 @dag(
     schedule= CronDataIntervalTimetable("0 1 * * *", timezone=KST),
     start_date= datetime(2026, 12, 1, tz=KST),
-    default_args={"retries" : 2},
+    default_args={"retries" : 2, 
+                  "on_failure_callback": notify_failure
+                  },
 )
 def dart_ingest_disclosures():
 

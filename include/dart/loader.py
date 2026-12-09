@@ -11,14 +11,26 @@ import io
 from databricks.sdk.service.sql import StatementState
 
 TABLE_COLUMNS = {
-"company": ["corp_code","corp_name","corp_name_eng","stock_name","stock_code",
+    "company": ["corp_code","corp_name","corp_name_eng","stock_name","stock_code",
              "ceo_nm","corp_cls","jurir_no","bizr_no","adres","hm_url","ir_url",
-             "phn_no","fax_no","induty_code","est_dt","acc_mt"],
-"fin_stmts" : ['rcept_no', 'reprt_code', 'bsns_year', 'corp_code', 'sj_div', 'sj_nm',
+             "phn_no","fax_no","induty_code","est_dt","acc_mt"
+            ],
+    "fin_stmts" : ['rcept_no', 'reprt_code', 'bsns_year', 'corp_code', 'sj_div', 'sj_nm',
        'account_id', 'account_nm', 'account_detail', 'thstrm_nm',
        'thstrm_amount', 'thstrm_add_amount', 
        'frmtrm_nm', 'frmtrm_amount',  'frmtrm_q_nm', 'frmtrm_q_amount', 'frmtrm_add_amount',
-       'bfefrmtrm_nm', 'bfefrmtrm_amount', 'ord', 'currency',  '_fs_div'],
+       'bfefrmtrm_nm', 'bfefrmtrm_amount', 'ord', 'currency',  '_fs_div'
+        ],
+    "disclosure" : ["corp_cls",
+        "corp_code", 
+        "corp_name",
+        "flr_nm",
+        "rcept_dt",
+        "rcept_no",
+        "report_nm",
+        "rm",
+        "stock_code"
+        ],
 }
 
 # Volume Root는 상수

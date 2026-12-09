@@ -4,8 +4,8 @@
 airflow_settings.yaml
 __pycache__/
 .vscode/
-.astro
 .venv
+CLAUDE.md
 .astro/standalone/
 airflow-webserver.pid
 webserver_config.py

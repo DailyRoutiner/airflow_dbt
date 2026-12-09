@@ -121,6 +121,25 @@ def test_request_timeout(fake_sleep):
     assert client.session.calls == 2
     assert fake_sleep == [1]
 
-
-# 정상(000) 응답 → 결과에 "status" not in result
 # 013 응답 → 결과가 None
+def test_get_all_page_no_data_returns_empty():
+
+    no_data = FakeResponse(200, {"status": "013"})
+    client = make_client([no_data])
+    rows = client.get_all_page("list.json")
+
+    assert rows == []
+    assert client.session.calls == 1
+
+def test_get_all_page():
+    
+    page1 = FakeResponse(200, {"status": "000", "total_page":2, "list":['회사A']})
+    page2 = FakeResponse(200, {"status": "000", "total_page":2, "list":['회사B']})
+    client = make_client([page1, page2])
+
+    #Act
+    rows = client.get_all_page("list.json")
+
+    assert rows == ['회사A', '회사B']
+    assert client.session.calls == 2
+    

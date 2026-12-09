@@ -77,8 +77,8 @@ airflow connections get dart_api
 
 ```powershell
 astro dev start
-astro dev run dags unpause dart_ingest
-astro dev run dags trigger dart_ingest
+astro dev run dags unpause dart_ingest_company
+astro dev run dags trigger dart_ingest_company
 ```
 
 > **일시정지(paused) 상태에서 trigger하면 DAG Run이 `queued`에 머문 채 실행되지 않습니다.**
@@ -198,7 +198,7 @@ cd /usr/local/airflow/include/dbt/dart
 dbt debug                                # 연결 확인
 dbt run  --select stg_dart__disclosure   # 모델 1개만
 dbt test --select fct_disclosure         # 테스트 1개만
-dbt compile --select stg_dart__fin_stmt  # 매크로가 풀린 SQL 확인
+dbt compile --select stg_dart__fin_stmts # 매크로가 풀린 SQL 확인
 
 deactivate
 ```

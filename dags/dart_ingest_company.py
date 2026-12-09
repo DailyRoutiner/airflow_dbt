@@ -9,6 +9,7 @@ from include.dart.collect import fetch_companies
 from include.dart.loader import load_to_volume, get_workspace_client, build_insert_sql, run_sql
 from include.dart.corp_code import get_corp_code_list
 from include.dart.client import DartClient
+from include.alerts import notify_failure
 
 
 DATABRICKS_HOST_URI = os.environ.get("DATABRICKS_HOST_URI", "")
@@ -16,11 +17,16 @@ WAREHOUSE_ID = os.environ.get("WAREHOUSE_ID", None)
 AIRFLOW_HOME = Path(os.environ.get("AIRFLOW_HOME", "/usr/local/airflow"))
 DBT_PROJECT_PATH  = AIRFLOW_HOME / "include" / "dbt" / "dart"
 
+BSNS_YEAR = '2025' 
+REPRT_CODE = '11011' # 현재는 상수, 추후 Airflow Param을 사용하여 여러 보고서 형태 수집
+
 @dag(
     schedule=None,
     start_date= datetime(2025, 11, 5),
     default_args={"retries" : 1, 
-                  "retry_delay": duration(minutes=1)},
+                  "retry_delay": duration(minutes=1),
+                  "on_failure_callback": notify_failure,
+                  },
 )
 def dart_ingest():
 
@@ -43,9 +49,9 @@ def dart_ingest():
         resp = run_sql(ws, WAREHOUSE_ID, sql)
         print([col.name for col in resp.manifest.schema.columns])
         print(resp.result.data_array)
-      
+
         
-    volume_path = extract_company()
-    load_company(volume_path)
+    company_path = extract_company()
+    load_company(company_path)
 
 dart_ingest()

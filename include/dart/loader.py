@@ -10,6 +10,28 @@ import json
 import io
 from databricks.sdk.service.sql import StatementState
 
+TABLE_COLUMNS = {
+    "company": ["corp_code","corp_name","corp_name_eng","stock_name","stock_code",
+             "ceo_nm","corp_cls","jurir_no","bizr_no","adres","hm_url","ir_url",
+             "phn_no","fax_no","induty_code","est_dt","acc_mt"
+            ],
+    "fin_stmts" : ['rcept_no', 'reprt_code', 'bsns_year', 'corp_code', 'sj_div', 'sj_nm',
+       'account_id', 'account_nm', 'account_detail', 'thstrm_nm',
+       'thstrm_amount', 'thstrm_add_amount', 
+       'frmtrm_nm', 'frmtrm_amount',  'frmtrm_q_nm', 'frmtrm_q_amount', 'frmtrm_add_amount',
+       'bfefrmtrm_nm', 'bfefrmtrm_amount', 'ord', 'currency',  '_fs_div'
+        ],
+    "disclosure" : ["corp_cls",
+        "corp_code", 
+        "corp_name",
+        "flr_nm",
+        "rcept_dt",
+        "rcept_no",
+        "report_nm",
+        "rm",
+        "stock_code"
+        ],
+}
 
 # Volume Root는 상수
 VOLUME_ROOT = "/Volumes/workspace/analytics_raw/dart_landing"
@@ -20,6 +42,7 @@ def build_volume_path(table: str,  *parts: str) -> str:
     path += ".jsonl"
     return path
 
+# 왜 필요한가?
 def to_jsonl(rows: list[dict]) -> bytes:
     
     json_list = [json.dumps(row, ensure_ascii=False) for row in rows]
@@ -28,12 +51,13 @@ def to_jsonl(rows: list[dict]) -> bytes:
 
     return json_bytes
 
+# 왜 필요한가?
 def upload_to_volume(client, data:bytes, path:str, overwrite: bool = True):
     file = io.BytesIO(data)
 
     client.files.upload(file_path=path, contents=file, overwrite=overwrite)
 
-
+# 왜 필요한가?
 def get_workspace_client(conn_id: str = "databricks-db"):
     # 함수 안에서 import 
     from airflow.sdk import BaseHook    # 3 버전
@@ -50,17 +74,22 @@ def load_to_volume(client, rows:list[dict], table:str, *parts: str):
     upload_to_volume(client, data, path)
     return path
 
-def build_insert_sql(table: str, path:str, ds: str) -> str:
+def build_insert_sql(table: str, path:str, ds: str, replace_keys: dict | None = None) -> str:
     """ Volume JSONL 에서 Raw 테이블로 INSERT REPLACE WHERE 생성 """
+
     target_table = f"workspace.analytics_raw.raw_{table}"
-    
-    company_cols = ["corp_code","corp_name","corp_name_eng","stock_name","stock_code","ceo_nm","corp_cls","jurir_no","bizr_no","adres","hm_url","ir_url","phn_no","fax_no","induty_code","est_dt","acc_mt"]
-    
+    cols =TABLE_COLUMNS[table]
+
+    if replace_keys is None:
+        where = f"_logical_date = DATE '{ds}'"
+    else:
+        where = " AND ".join(f"{k} = '{v}'" for k, v in replace_keys.items())
+
     sql = f"""
         INSERT INTO {target_table}
-        REPLACE WHERE _logical_date = DATE '{ds}'
-        SELECT {", ".join(company_cols)}, DATE '{ds}', _metadata.file_path
-        FROM read_files('{path}', schema => '{", ".join([f'{col} STRING' for col in company_cols ])}', format => 'json')
+        REPLACE WHERE {where}
+        SELECT {", ".join(cols)}, DATE '{ds}', _metadata.file_path
+        FROM read_files('{path}', schema => '{", ".join([f'{col} STRING' for col in cols])}', format => 'json')
     """
 
     return sql

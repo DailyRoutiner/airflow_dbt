@@ -1,4 +1,4 @@
-name: pytest-dart
+name: pytest-CI
 
 on:
   push:
@@ -6,22 +6,19 @@ on:
 
 jobs:
   test:
-    runs-on : ubuntu-latest
+    runs-on: ubuntu-latest
     steps:
-      # check out my repo
-      - name: Checkout airflow-dbt
+      - name: Checkout Repo
         uses: actions/checkout@v4
-
-      # Set up Python 
-      - name: Set up Python 3.13
+      
+      - name: Set up python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.13'
+          python-version: '3.14'
       
-      # install dependencies
-      - name: Install dependencies
+      - name: install dependency
         run: pip install -r requirements-dev.txt
-
-      # Run test
-      - name: Run Pytest
+      
+      - name: Run pytest
         run: python -m pytest tests/dart -q
+        

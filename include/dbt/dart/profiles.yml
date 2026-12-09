@@ -1,0 +1,11 @@
+dart:
+  target: dev
+  outputs:
+    dev:
+      type: databricks
+      catalog: workspace
+      schema: analytics
+      host: "{{ env_var('DATABRICKS_HOST_URI') }}"
+      http_path: "/sql/1.0/warehouses/{{ env_var('WAREHOUSE_ID') }}"   # warehouse ID
+      token: "{{ env_var('DATABRICKS_TOKEN') }}"
+      threads: 4

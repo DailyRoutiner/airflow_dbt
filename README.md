@@ -91,7 +91,7 @@ flowchart TB
 | 7~9 | 공시검색 / 기업개황 / 재무제표 수집 태스크 | ✅ (기업개황 · 재무제표 — 2025 사업보고서 CFS·OFS 적재. 대상 15개사 중 비상장 9개사는 API 미지원으로 0건 → `fetch_fin_stmts` 가 0건 회사를 `fs_div` 별로 로그 출력 · 공시검색 — 회사별 `list.json` 을 페이지 끝까지 조회해 접수일 단위로 적재, 2번 실행해도 건수 동일) |
 | 9.5 | **[재무제표 Param 단위 적재]** `bsns_year`·`reprt_code` 를 상수 → Airflow Param 으로 전환. 덮어쓰기 기준(`REPLACE WHERE`)과 Volume 경로를 `ds` 가 아니라 연도·보고서 기준으로 변경해 Param 단위 backfill 가능하게 (같은 날 `11011`·`11012` 를 돌려도 서로 덮어쓰지 않을 것) | ✅ (`reprt_code` 는 `enum` 으로 11011~11014만 허용. Volume `fin_stmts/<연도>/<보고서>.jsonl` · `build_insert_sql` 에 `replace_keys` 추가. 같은 날 11011 2500행 · 11012 2461행 공존, 11012 재실행 후에도 행 수 그대로) |
 | 10 | 수집 DAG 조립 + Asset(구 Dataset) 발행 | ✅ (수집 주기·입력값·멱등성 기준이 달라 소스별 DAG 로 분리: `dags/dart_ingest_company.py`(`extract_company` → `load_company`) · `dags/dart_ingest_fin_stmts.py`(`extract_fin_stmts` → `load_fin_stmts`, `raw_fin_stmts` Asset 발행) · `dags/dart_ingest_disclosures.py`(`extract_disclosure` → `load_disclosure`, 매일 01:00 KST, Asset 발행은 아직 없음). `load_company` 는 SQL·적재 건수 로그, `WAREHOUSE_ID` 없으면 즉시 실패. 성공 시 `outlets` 로 `databricks://<호스트>/workspace/analytics_raw/raw_company` Asset 이벤트 발행 — 호스트는 `.env` 의 `DATABRICKS_HOST_URI`) |
-| 10.5 | **[실패 알림]** `on_failure_callback` + Slack 알림, 일부러 실패시켜 수신 확인 (3번과 연관) | ⬜ |
+| 10.5 | **[실패 알림]** `on_failure_callback` + Slack 알림, 일부러 실패시켜 수신 확인 (3번과 연관) | ✅ (`include/alerts.py` 의 `notify_failure` 를 수집 DAG 3개의 `default_args` 에 연결, 재시도 후 최종 실패만 알림. URL 은 `.env` 의 `SLACK_WEBHOOK_URL`. 예외 메시지에는 API 키·웹훅 URL 이 섞일 수 있어 예외 종류만 전송. 공시검색 DAG 를 일부러 실패시켜 Slack 수신 확인) |
 | 10.6 | **[멱등성 2차]** 같은 logical date로 DAG를 두 번 돌려 전후 결과 비교 | ✅ (같은 날 Trigger 2번 · Clear 재실행 후에도 `2026-11-12` 는 15건 그대로) |
 | 11~15 | dbt 프로젝트 · staging · marts · 테스트 (실제 DART 데이터 대상) | ⬜ |
 | 15.5 | **[증분 모델]** `fct_disclosure` 를 incremental로 전환, late data 처리 기준 정의 | ⬜ |
@@ -174,6 +174,7 @@ airflow_dbt/
 │   └── dart_dbt.py                 # 예정 — Cosmos DbtDag
 │
 ├── include/
+│   ├── alerts.py                   # 태스크 실패 시 Slack 알림 (수집 DAG 공용)
 │   ├── dart/                       # ★ Python 수집 로직
 │   │   ├── client.py               # OpenDART API 클라이언트 (재시도 포함)
 │   │   ├── corp_code.py            # corpCode.xml 파싱 → 대상 종목 CSV

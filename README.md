@@ -43,7 +43,7 @@ flowchart TB
 |---|---|---|
 | ① 추출 | DART API 호출 → 응답 원본을 JSONL로 Volume에 업로드 | `include/dart/client.py` · `collect.py` · `loader.py` |
 | ② 적재 | `INSERT INTO … REPLACE WHERE` 로 Volume 파일(`read_files`)을 데이터 단위(기업개황은 실행 날짜 `ds`, 재무제표는 연도·보고서, 공시검색은 접수일)로 raw 테이블에 교체 적재 | `include/dart/loader.py` |
-| ③ 변환 | raw → staging → intermediate → marts | `include/dbt/dart/` |
+| ③ 변환 | raw → staging → intermediate → marts | `include/dbt/` |
 
 **원본 파일을 Volume에 남기는 이유** — 파싱 로직이 바뀌어도 API 재호출 없이 재처리할 수 있습니다. 일일 한도가 있는 API에서 중요한 안전장치입니다.
 
@@ -93,18 +93,15 @@ flowchart TB
 | 10 | 수집 DAG 조립 + Asset(구 Dataset) 발행 | ✅ (수집 주기·입력값·멱등성 기준이 달라 소스별 DAG 로 분리: `dags/dart_ingest_company.py`(`extract_company` → `load_company`) · `dags/dart_ingest_fin_stmts.py`(`extract_fin_stmts` → `load_fin_stmts`, `raw_fin_stmts` Asset 발행) · `dags/dart_ingest_disclosures.py`(`extract_disclosure` → `load_disclosure`, 매일 01:00 KST, Asset 발행은 아직 없음). `load_company` 는 SQL·적재 건수 로그, `WAREHOUSE_ID` 없으면 즉시 실패. 성공 시 `outlets` 로 `databricks://<호스트>/workspace/analytics_raw/raw_company` Asset 이벤트 발행 — 호스트는 `.env` 의 `DATABRICKS_HOST_URI`) |
 | 10.5 | **[실패 알림]** `on_failure_callback` + Slack 알림, 일부러 실패시켜 수신 확인 (3번과 연관) | ✅ (`include/alerts.py` 의 `notify_failure` 를 수집 DAG 3개의 `default_args` 에 연결, 재시도 후 최종 실패만 알림. URL 은 `.env` 의 `SLACK_WEBHOOK_URL`. 예외 메시지에는 API 키·웹훅 URL 이 섞일 수 있어 예외 종류만 전송. 공시검색 DAG 를 일부러 실패시켜 Slack 수신 확인) |
 | 10.6 | **[멱등성 2차]** 같은 logical date로 DAG를 두 번 돌려 전후 결과 비교 | ✅ (같은 날 Trigger 2번 · Clear 재실행 후에도 `2026-11-12` 는 15건 그대로) |
-| 11~15 | dbt 프로젝트 · staging · marts · 테스트 (실제 DART 데이터 대상) | ⬜ |
+| 11~15 | dbt 프로젝트 · staging · marts · 테스트 (실제 DART 데이터 대상) | 🚧 (`include/dbt/` — raw 테이블 3개를 source `dart` 로 등록, `profiles.yml` 로 Databricks 접속(`dbt debug` 통과, 비밀 값은 `env_var`). dbt 결과는 `analytics` 스키마 · staging ⬜) |
 | 15.5 | **[증분 모델]** `fct_disclosure` 를 incremental로 전환, late data 처리 기준 정의 | ⬜ |
 | 15.6 | **[CI 2차]** GitHub Actions에서 `dbt build` + `dbt test` 실행 (CI 전용 스키마) | ⬜ |
 | 16~17 | `dags/dart_dbt.py` + **backfill** (특정 기간 재처리 결과와 full-refresh 결과 비교) | ⬜ |
 
 
-### dbt 실습 (`include/dbt/chinook/`)
+> dbt 구조(staging → intermediate → marts)와 테스트 작성은 Chinook 샘플 데이터로 먼저 연습한 뒤(#3), 실제 DART 프로젝트를 시작하면서 실습 프로젝트는 삭제했습니다. 코드는 Git 기록에 남아 있습니다.
 
-실제 DART dbt 프로젝트(11~15단계)를 시작하기 전, Chinook 샘플 데이터로 staging → intermediate → marts 구조와 테스트 작성을 먼저 연습하는 별도 프로젝트입니다. DART 데이터가 아니므로 위 로드맵과는 무관합니다.
-
-| 단계 | 내용 | 상태 |
-|---|---|---|
+---|---|---|
 | 1 | source·staging 모델 | ✅ |
 | 2 | intermediate 계층 + `country_region` seed | ✅ |
 | 3 | staging·intermediate·seed 테스트 20개 이상 | ✅ |
@@ -183,21 +180,14 @@ airflow_dbt/
 │   │   ├── sql/                    # raw 테이블 DDL (raw_company.sql · raw_fin_stmts.sql · raw_disclosure.sql)
 │   │   └── endpoints.py            # 예정 — 엔드포인트별 파라미터 정의
 │   │
-│   └── dbt/                        # ★ dbt 프로젝트 전용 (Python 파일 금지)
-│       ├── chinook/                # dbt 실습용 (Chinook 샘플 데이터, DART 아님)
-│       │   ├── dbt_project.yml
-│       │   ├── seeds/country_region.csv
-│       │   └── models/
-│       │       ├── staging/
-│       │       ├── intermediate/
-│       │       └── marts/
-│       └── dart/                   # 실제 DART dbt 프로젝트 (dbt init 상태, 11~15단계에서 구현)
-│           ├── dbt_project.yml
-│           ├── seeds/target_corps.csv   # 대상 종목 목록 (수집·dbt 공용)
-│           └── models/
-│               ├── staging/
-│               ├── intermediate/
-│               └── marts/
+│   └── dbt/                        # ★ DART dbt 프로젝트 (Python 파일 금지)
+│       ├── dbt_project.yml
+│       ├── profiles.yml            # Databricks 접속 (토큰 등은 env_var 로 .env 에서 읽음)
+│       ├── seeds/                  # 예정 — target_corps.csv (수집·dbt 공용)
+│       └── models/
+│           ├── staging/            # _source.yml (raw 테이블 3개) · stg_dart__*
+│           ├── intermediate/
+│           └── marts/
 │
 ├── data/                           # Git 제외 · 이미지 빌드 때 컨테이너로 복사
 │   ├── roles.csv                   # 관심 종목 corp_code + role (사람이 관리)
@@ -208,10 +198,10 @@ airflow_dbt/
     └── dart/                       # 수집 로직 단위 테스트 (*_integ* 는 실데이터 통합 테스트)
 ```
 
-> **`include/dart/` 와 `include/dbt/dart/` 를 혼동하지 마세요.** 앞은 Python 수집 코드, 뒤는 dbt 프로젝트입니다. `include/dbt/` 아래에 Python 파일을 두면 dbt 실행 시 뒤섞입니다.
+> **`include/dart/` 는 Python 수집 코드, `include/dbt/` 는 dbt 프로젝트입니다.** `include/dbt/` 아래에 Python 파일을 두면 dbt 실행 시 뒤섞입니다.
 >
-> **`include/dbt/dart/` 는 `dbt init` 직후 상태입니다** (예제 모델만 있음). 실제 DART 모델은 11~15단계에서 작성합니다.
+> 컨테이너 안에서 dbt 를 직접 실행할 때는 `DBT_LOG_PATH`·`DBT_TARGET_PATH` 를 `/tmp` 아래로 지정합니다. `include/` 는 호스트 폴더를 마운트한 것이라 컨테이너 사용자(astro, uid 50000)가 쓸 수 없기 때문입니다 → [SETUP.md](docs/SETUP.md)
 
 **`target_corps.csv` 가 단일 소스** — 수집 로직과 dbt seed가 같은 파일을 참조하므로, 종목 추가/제거가 이 파일 수정 한 번으로 끝납니다.
 
-> 현재는 `data/target_corps.csv` 에 있고, 컨테이너 안에서는 `$AIRFLOW_HOME/data/target_corps.csv` 로 읽습니다. `data/` 는 마운트가 아니라 이미지 빌드 때 복사되므로 **목록을 바꾸면 `astro dev restart` 가 필요**하고, Git 제외 대상이라 CI·배포 환경에는 없습니다. 11단계에서 `include/dbt/dart/seeds/` 로 옮겨 이 문제를 함께 정리합니다.
+> 현재는 `data/target_corps.csv` 에 있고, 컨테이너 안에서는 `$AIRFLOW_HOME/data/target_corps.csv` 로 읽습니다. `data/` 는 마운트가 아니라 이미지 빌드 때 복사되므로 **목록을 바꾸면 `astro dev restart` 가 필요**하고, Git 제외 대상이라 CI·배포 환경에는 없습니다. 11단계에서 `include/dbt/seeds/` 로 옮겨 이 문제를 함께 정리합니다.

@@ -193,12 +193,14 @@ astro dev bash
 ```
 ```bash
 source /usr/local/airflow/dbt_venv/bin/activate
-cd /usr/local/airflow/include/dbt/dart
+cd /usr/local/airflow/include/dbt
+# include/ 는 호스트 마운트라 컨테이너 사용자(astro)가 쓸 수 없음 → 로그·컴파일 결과는 /tmp 로
+export DBT_LOG_PATH=/tmp/dbt_logs DBT_TARGET_PATH=/tmp/dbt_target
 
 dbt debug                                # 연결 확인
-dbt run  --select stg_dart__disclosure   # 모델 1개만
+dbt run  --select stg_disclosure         # 모델 1개만
 dbt test --select fct_disclosure         # 테스트 1개만
-dbt compile --select stg_dart__fin_stmts # 매크로가 풀린 SQL 확인
+dbt compile --select stg_fin_stmts       # 매크로가 풀린 SQL 확인
 
 deactivate
 ```

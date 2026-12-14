@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: dart
+
+    database: workspace
+    schema: analytics_raw
+    description: DART 원천 관리
+
+    tables:
+      - name: raw_company
+        description: 기업개황
+      - name: raw_disclosure
+        description: 공시검색
+      - name: raw_fin_stmts
+        description: 재무제표

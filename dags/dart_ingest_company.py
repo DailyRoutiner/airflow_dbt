@@ -15,7 +15,6 @@ from include.alerts import notify_failure
 DATABRICKS_HOST_URI = os.environ.get("DATABRICKS_HOST_URI", "")
 WAREHOUSE_ID = os.environ.get("WAREHOUSE_ID", None)
 AIRFLOW_HOME = Path(os.environ.get("AIRFLOW_HOME", "/usr/local/airflow"))
-DBT_PROJECT_PATH  = AIRFLOW_HOME / "include" / "dbt" / "dart"
 
 BSNS_YEAR = '2025' 
 REPRT_CODE = '11011' # 현재는 상수, 추후 Airflow Param을 사용하여 여러 보고서 형태 수집

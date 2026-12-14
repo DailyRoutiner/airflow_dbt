@@ -1,0 +1,96 @@
+version: 2
+
+models:
+  - name: stg_disclosure
+    description: 공시 검색된 데이터
+    columns:
+      - name: receipt_no
+        description: 접수번호
+        data_tests:
+          - not_null
+          - unique
+
+  - name: stg_fin_stmts
+    description: 재무제표 계정별 금액. 한 행 = 공시 1건의 재무제표 안에 있는 계정 1줄
+    data_tests:
+      # 한 행을 구분하는 컬럼 6개의 조합이 중복되지 않는지 (적재 중복 감지)
+      - unique:
+          name: unique_stg_fin_stmts_grain
+          arguments:
+            column_name: "concat_ws('|', receipt_no, fs_div, statement_div, account_id, coalesce(account_detail, '-'), sort_order)"
+    columns:
+      - name: receipt_no
+        description: 접수번호
+        data_tests:
+          - not_null
+      - name: corp_code
+        description: DART 회사 고유번호 (8자리)
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('dart', 'raw_company')
+                field: corp_code
+      - name: business_year
+        description: 사업연도
+        data_tests:
+          - not_null
+      - name: report_code
+        description: 보고서 코드 (11013 1분기, 11012 반기, 11014 3분기, 11011 사업보고서)
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['11011', '11012', '11013', '11014']
+      - name: fs_div
+        description: 연결/별도 구분 (CFS 연결, OFS 별도)
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['CFS', 'OFS']
+      - name: statement_div
+        description: 재무제표 종류 (BS 재무상태표, IS 손익계산서, CIS 포괄손익계산서, CF 현금흐름표, SCE 자본변동표)
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['BS', 'IS', 'CIS', 'CF', 'SCE']
+      - name: account_id
+        description: 계정 ID (XBRL 표준 계정 코드)
+        data_tests:
+          - not_null
+      - name: account_name
+        description: 계정명 (공백 제거)
+        data_tests:
+          - not_null
+      - name: sort_order
+        description: 재무제표 안에서의 계정 정렬 순서
+        data_tests:
+          - not_null
+      - name: current_amount
+        description: 당기 금액. 원천이 빈 문자열이면 null
+
+  - name: stg_company
+    description: 회사 기업 개황
+    data_tests:
+      - unique:
+          name: unique_stg_company_grain
+          arguments:
+            column_name: "concat_ws('|', corp_code, _logical_date)"
+    columns:
+      - name: corp_class
+        description: 회사 등급
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Y', 'K', 'N', 'E' ]
+      - name: corp_code
+        description: 기업 코드
+        data_tests:
+          - not_null
+      - name: corp_name
+        description: 기업명
+        data_tests:
+          - not_null
+

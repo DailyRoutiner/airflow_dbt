@@ -77,7 +77,7 @@ models:
       - unique:
           name: unique_stg_company_grain
           arguments:
-            column_name: "concat_ws('|', corp_code, stock_code, corp_class, _logical_date)"
+            column_name: "concat_ws('|', corp_code, _logical_date)"
     columns:
       - name: corp_class
         description: 회사 등급

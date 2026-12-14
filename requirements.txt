@@ -4,3 +4,5 @@ apache-airflow-providers-databricks
 requests
 apache-airflow-providers-common-io
 databricks-sdk
+openmetadata-ingestion==2.1.0
+openmetadata-managed-apis==2.1.0

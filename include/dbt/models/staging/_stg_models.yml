@@ -1,7 +1,7 @@
 version: 2
 
 models:
-  - name: stg_dart__disclosure
+  - name: stg_disclosure
     description: 공시 검색된 데이터
     columns:
       - name: receipt_no
@@ -70,3 +70,27 @@ models:
           - not_null
       - name: current_amount
         description: 당기 금액. 원천이 빈 문자열이면 null
+
+  - name: stg_company
+    description: 회사 기업 개황
+    data_tests:
+      - unique:
+          name: unique_stg_company_grain
+          arguments:
+            column_name: "concat_ws('|', corp_code, stock_code, corp_class, _logical_date)"
+    columns:
+      - name: corp_class
+        description: 회사 등급
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Y', 'K', 'N', 'E' ]
+      - name: corp_code
+        description: 기업 코드
+        data_tests:
+          - not_null
+      - name: corp_name
+        description: 기업명
+        data_tests:
+          - not_null
+

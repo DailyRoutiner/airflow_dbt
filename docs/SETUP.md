@@ -198,9 +198,9 @@ cd /usr/local/airflow/include/dbt
 export DBT_LOG_PATH=/tmp/dbt_logs DBT_TARGET_PATH=/tmp/dbt_target
 
 dbt debug                                # 연결 확인
-dbt run  --select stg_dart__disclosure   # 모델 1개만
+dbt run  --select stg_disclosure         # 모델 1개만
 dbt test --select fct_disclosure         # 테스트 1개만
-dbt compile --select stg_dart__fin_stmts # 매크로가 풀린 SQL 확인
+dbt compile --select stg_fin_stmts       # 매크로가 풀린 SQL 확인
 
 deactivate
 ```

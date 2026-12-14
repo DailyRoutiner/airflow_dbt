@@ -93,7 +93,7 @@ flowchart TB
 | 10 | 수집 DAG 조립 + Asset(구 Dataset) 발행 | ✅ (수집 주기·입력값·멱등성 기준이 달라 소스별 DAG 로 분리: `dags/dart_ingest_company.py`(`extract_company` → `load_company`) · `dags/dart_ingest_fin_stmts.py`(`extract_fin_stmts` → `load_fin_stmts`, `raw_fin_stmts` Asset 발행) · `dags/dart_ingest_disclosures.py`(`extract_disclosure` → `load_disclosure`, 매일 01:00 KST, Asset 발행은 아직 없음). `load_company` 는 SQL·적재 건수 로그, `WAREHOUSE_ID` 없으면 즉시 실패. 성공 시 `outlets` 로 `databricks://<호스트>/workspace/analytics_raw/raw_company` Asset 이벤트 발행 — 호스트는 `.env` 의 `DATABRICKS_HOST_URI`) |
 | 10.5 | **[실패 알림]** `on_failure_callback` + Slack 알림, 일부러 실패시켜 수신 확인 (3번과 연관) | ✅ (`include/alerts.py` 의 `notify_failure` 를 수집 DAG 3개의 `default_args` 에 연결, 재시도 후 최종 실패만 알림. URL 은 `.env` 의 `SLACK_WEBHOOK_URL`. 예외 메시지에는 API 키·웹훅 URL 이 섞일 수 있어 예외 종류만 전송. 공시검색 DAG 를 일부러 실패시켜 Slack 수신 확인) |
 | 10.6 | **[멱등성 2차]** 같은 logical date로 DAG를 두 번 돌려 전후 결과 비교 | ✅ (같은 날 Trigger 2번 · Clear 재실행 후에도 `2026-11-12` 는 15건 그대로) |
-| 11~15 | dbt 프로젝트 · staging · marts · 테스트 (실제 DART 데이터 대상) | 🚧 (`include/dbt/` — raw 테이블 3개를 source `dart` 로 등록, `profiles.yml` 로 Databricks 접속(`dbt debug` 통과, 비밀 값은 `env_var`). dbt 결과는 `analytics` 스키마 · staging ⬜) |
+| 11~15 | dbt 프로젝트 · staging · marts · 테스트 (실제 DART 데이터 대상) | 🚧 (`include/dbt/` — raw 테이블 3개를 source `dart` 로 등록, `profiles.yml` 로 Databricks 접속(`dbt debug` 통과, 비밀 값은 `env_var`). dbt 결과는 `analytics` 스키마 · **staging ✅**: `stg_company`·`stg_disclosure`·`stg_fin_stmts` 3개 + 테스트 20개 (`dbt build` PASS=23). 금액은 `try_cast` + 유실 검사 singular test · marts ⬜) |
 | 15.5 | **[증분 모델]** `fct_disclosure` 를 incremental로 전환, late data 처리 기준 정의 | ⬜ |
 | 15.6 | **[CI 2차]** GitHub Actions에서 `dbt build` + `dbt test` 실행 (CI 전용 스키마) | ⬜ |
 | 16~17 | `dags/dart_dbt.py` + **backfill** (특정 기간 재처리 결과와 full-refresh 결과 비교) | ⬜ |
@@ -139,10 +139,10 @@ flowchart TB
 
 ```
 staging/                        intermediate/                    marts/
-  stg_dart__corp_code  ──┐                                        dim_corp
-  stg_dart__company    ──┼──▶ int_disclosure_categorized  ──┬──▶  fct_disclosure
-  stg_dart__disclosure ──┤                                  │     fct_financial_statement
-  stg_dart__fin_stmts  ──┴──▶ int_fin_stmts_pivoted       ──┴──▶  mart_corp_financial_summary
+  stg_corp_code  ──┐                                        dim_corp
+  stg_company    ──┼──▶ int_disclosure_categorized  ──┬──▶  fct_disclosure
+  stg_disclosure ──┤                                  │     fct_financial_statement
+  stg_fin_stmts  ──┴──▶ int_fin_stmts_pivoted       ──┴──▶  mart_corp_financial_summary
 ```
 
 > ⚠️ 모든 API가 **8자리 `corp_code`(DART 고유번호)** 를 요구합니다. 6자리 종목코드로는 조회되지 않으므로, `corpCode.xml` 수집이 다른 모든 수집의 선행 조건입니다.
@@ -184,10 +184,11 @@ airflow_dbt/
 │       ├── dbt_project.yml
 │       ├── profiles.yml            # Databricks 접속 (토큰 등은 env_var 로 .env 에서 읽음)
 │       ├── seeds/                  # 예정 — target_corps.csv (수집·dbt 공용)
-│       └── models/
-│           ├── staging/            # _source.yml (raw 테이블 3개) · stg_dart__*
-│           ├── intermediate/
-│           └── marts/
+│       ├── models/
+│       │   ├── staging/            # _source.yml (raw 테이블 3개) · _stg_models.yml (테스트) · stg_*
+│       │   ├── intermediate/
+│       │   └── marts/
+│       └── tests/                  # singular test (예: 금액 변환 유실 검사)
 │
 ├── data/                           # Git 제외 · 이미지 빌드 때 컨테이너로 복사
 │   ├── roles.csv                   # 관심 종목 corp_code + role (사람이 관리)

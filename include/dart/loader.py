@@ -88,7 +88,7 @@ def build_insert_sql(table: str, path:str, ds: str, replace_keys: dict | None = 
     sql = f"""
         INSERT INTO {target_table}
         REPLACE WHERE {where}
-        SELECT {", ".join(cols)}, DATE '{ds}', _metadata.file_path
+        SELECT {", ".join(cols)}, DATE '{ds}', '{path}'
         FROM read_files('{path}', schema => '{", ".join([f'{col} STRING' for col in cols])}', format => 'json')
     """
 
